@@ -33,27 +33,21 @@ paths:
   /email-action:
     get:
       operationId: admin-get-email-action
-      summary: Execute a one-click signed email-action token
+      summary: Show what a signed email-action link would do
       description: |
         The single canonical entry point for ALL signed email-action
-        token clicks — commercial-lifecycle, expert-review, consultant
-        approval, key rotation, deploy gate. The flow: (1) verify the
-        token's signature via the canonical email-action-token
-        library; (2) enforce single-use via the
-        `email_action_token_used` D1 table (UNIQUE on token_hash — a
-        re-click renders an "already taken" page without re-dispatching);
-        (3) resolve the admin domain from the workflow_id prefix
-        (`kye:commercial-workflow:*`, `kye:expert-review:*`,
-        `kye:consultant:*`, `kye:key-rotation:*`, `kye:deploy-gate:*`,
-        and the other registered prefixes); (4) dispatch — expert-review
-        actions are applied inline as a D1 UPDATE, every other domain is
-        enqueued onto its queue binding for the lifecycle agent; (5)
-        record the use and render a confirmation page. Because these
-        URLs are clicked by humans, every outcome (missing / expired /
-        re-used token, unknown domain, dispatch failure, success) is an
-        HTML page, not a JSON error: 200 for success and already-used,
-        400 for every failure. Authenticated by the token itself — no
-        bearer auth.
+        links: commercial-lifecycle, expert-review, consultant approval,
+        key rotation, deploy gate. A GET never acts, because mail
+        scanners and link previews open every link. It verifies the
+        token's signature and expiry, resolves the admin domain from the
+        workflow_id prefix (`kye:commercial-workflow:*`,
+        `kye:expert-review:*`, `kye:consultant:*`, `kye:key-rotation:*`,
+        `kye:deploy-gate:*`, and the other registered prefixes), and
+        renders a page that names the action with one button, which POSTs
+        the same link. Because these URLs are opened by people, every
+        outcome is an HTML page, not a JSON error: 200 for the
+        confirmation page and for a link already used, 400 for every
+        refusal. Authenticated by the token itself, no bearer auth.
       tags: [EmailAction]
       x-kye-source-file: public/admin/functions/email-action.js
       security: []
@@ -65,27 +59,28 @@ paths:
           description: Signed single-use email-action token (opaque signed payload)
       responses:
         "200":
-          description: Action recorded (or token already used — original action remains in effect); HTML confirmation page
+          description: The action this link would take, with a button to confirm it (or, for a link already used, a page saying so); HTML
           content:
             text/html:
               schema: { type: string }
         "400":
-          description: Token missing, invalid, expired, or workflow domain unknown; HTML error page
+          description: Token missing, invalid or expired, workflow or action unknown, or the action unavailable; nothing was done; HTML error page
           content:
             text/html:
               schema: { type: string }
     post:
       operationId: admin-post-email-action
-      summary: Execute an email-action token submitted via form POST
+      summary: Take the action of a signed email-action link, once
       description: |
-        Identical semantics to GET /email-action — the handler delegates
-        POST to the GET logic. POST exists for forms that submit the
-        token in the body rather than the URL, which avoids email-client
-        link rewriting / tracking parameters corrupting the signed GET
-        URL. The token is still read from the `token` query parameter of
-        the submitted form action. Same single-use enforcement, domain
-        dispatch and HTML confirmation/error rendering as GET.
-        Authenticated by the token itself — no bearer auth.
+        Verifies the link exactly as GET does, claims it, then acts. The
+        claim is one insert into the `email_action_token_used` D1 table,
+        whose primary key is the token hash: a second submission of the
+        same link renders an "already taken" page and does nothing. An
+        action applied to the same database is one transaction with its
+        claim; every other domain is enqueued onto its queue binding only
+        after the claim is recorded. Where the claim cannot be recorded
+        nothing is done. The token is read from the `token` query
+        parameter. Authenticated by the token itself, no bearer auth.
       tags: [EmailAction]
       x-kye-source-file: public/admin/functions/email-action.js
       security: []
@@ -102,7 +97,7 @@ paths:
             text/html:
               schema: { type: string }
         "400":
-          description: Token missing, invalid, expired, or workflow domain unknown; HTML error page
+          description: Token missing, invalid or expired, workflow or action unknown, or the action not completed; HTML error page
           content:
             text/html:
               schema: { type: string }
