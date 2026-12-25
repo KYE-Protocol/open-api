@@ -61,6 +61,19 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/ErrorResponse"
+    EngineUnavailable:
+      description: The database or the KYE Decision Engine could not be reached; nothing was decided or written
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    NotAllowed:
+      description: >-
+        The Decision Engine denied the act. Nothing was written to the matter;
+        the decision and its evidence pack are stored.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/EpNotAllowed" }
     DbUnavailable:
       description: D1 binding KYE_DB is not configured on the Pages project
       content:
@@ -84,6 +97,20 @@ components:
       properties:
         error: { type: string, enum: [bad_request, not_found, forbidden] }
         message: { type: string }
+
+    EpNotAllowed:
+      description: The engine's answer when it did not allow the act
+      type: object
+      required: [ok, status, reason_code, decision_id, evidence]
+      properties:
+        ok: { type: boolean, enum: [false] }
+        status: { type: string, enum: [deny, require_approval] }
+        reason_code: { type: string }
+        decision_id: { type: [string, "null"] }
+        approval_request:
+          type: object
+          description: The approval request the hold raised, when status is require_approval
+        evidence: { type: object, description: Public evidence reference }
 
     EpMatter:
       type: object
@@ -117,7 +144,7 @@ components:
           description: true for block | escalate decisions
         dual_channel_attestation_id:
           type: [string, "null"]
-          description: §27 dual-channel attestation envelope id (required for irreversible decisions)
+          description: The approval request a second person approved, for block | escalate; null otherwise
         notes: { type: [string, "null"], maxLength: 2000 }
         reviewed_at: { type: string, format: date-time }
 
@@ -129,9 +156,8 @@ paths:
       summary: List estate-planning matters for the caller's tenant
       description: >-
         Tenant-scoped list (WHERE trust_domain_id = caller's tenant,
-        §0.11), newest first. Emits the §0.3 envelope chain for
-        operation ep_listMatters and persists it to
-        ep_governance_events.
+        §0.11), newest first. The read is recorded in
+        ep_governance_events as operation ep_listMatters.
       tags: [EstatePlanning]
       parameters:
         - name: status
@@ -170,8 +196,10 @@ paths:
         Creates a matter bound to the authenticated tenant + engagement
         with status 'open'. matter_type must be one of the canonical
         types and client_full_name must be at least 2 characters.
-        Emits + persists the §0.3 envelope chain for operation
-        ep_createMatter.
+        The KYE Decision Engine decides the act first; the matter is
+        written only on an allow, with a record that names the
+        decision (operation ep_createMatter). The client's name is
+        not sent to the engine.
       tags: [EstatePlanning]
       requestBody:
         required: true
@@ -201,17 +229,21 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [ok, matter]
+                required: [ok, matter, decision_id, evidence_pack_id]
                 properties:
                   ok: { type: boolean, enum: [true] }
                   matter: { $ref: "#/components/schemas/EpMatter" }
+                  decision_id: { type: string }
+                  evidence_pack_id: { type: string }
+                  evidence: { type: object, description: Public evidence reference }
         "400":
           description: Invalid JSON body, unknown matter_type, or client_full_name too short
           content:
             application/json:
               schema: { $ref: "#/components/schemas/RequestError" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "503": { $ref: "#/components/responses/DbUnavailable" }
+        "403": { $ref: "#/components/responses/NotAllowed" }
+        "503": { $ref: "#/components/responses/EngineUnavailable" }
 
   /api/ep/matters/{id}/review:
     parameters:
@@ -227,14 +259,14 @@ paths:
         Records a review decision on a matter. The matter is fetched
         with BOTH matter_id AND trust_domain_id predicates — a matter
         owned by a different tenant returns 404, never a 403 that
-        leaks existence (§0.11). §27 dual-channel enforcement: the
-        approver must differ from the matter creator (self-approval is
-        denied 403), and irreversible decisions (block | escalate)
-        require a dual_channel_attestation_id. Writes to
-        ep_matter_reviews + ep_governance_events (append-only WORM)
-        and emits the §0.3 chain for operation
-        ep_submitReviewDecision, including
-        kye.engagement.approval.v1.
+        leaks existence (§0.11). The KYE Decision Engine decides the
+        act: it denies a review by the person who created the matter,
+        and it holds an irreversible review (block | escalate) until a
+        second person approves it in Action Approvals (202); submit
+        the same review again after the approval. The review is written
+        only on an allow, to ep_matter_reviews, with a record in
+        ep_governance_events that names the decision (operation
+        ep_submitReviewDecision).
       tags: [EstatePlanning]
       requestBody:
         required: true
@@ -247,11 +279,6 @@ paths:
                 decision:
                   type: string
                   enum: [approve, return, escalate, block]
-                dual_channel_attestation_id:
-                  type: string
-                  description: >-
-                    §27 dual-channel attestation envelope id. Required
-                    when decision is block or escalate.
                 notes:
                   type: string
                   maxLength: 2000
@@ -267,27 +294,30 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [ok, review]
+                required: [ok, review, decision_id, evidence_pack_id]
                 properties:
                   ok: { type: boolean, enum: [true] }
                   review: { $ref: "#/components/schemas/EpReview" }
+                  decision_id: { type: string }
+                  evidence_pack_id: { type: string }
+                  evidence: { type: object, description: Public evidence reference }
+        "202":
+          description: The review is irreversible and waits for a second person's approval; nothing was written to the matter
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EpNotAllowed" }
         "400":
-          description: Missing matter id, invalid JSON body, or decision not in approve | return | escalate | block
+          description: >-
+            Missing matter id, invalid JSON body, decision not in approve | return | escalate | block,
+            or a dual_channel_attestation_id in the body (an approval is not accepted in the request)
           content:
             application/json:
               schema: { $ref: "#/components/schemas/RequestError" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403":
-          description: >-
-            §27 dual-channel denial — self-approval (approver equals
-            the matter preparer), or an irreversible decision without
-            a dual_channel_attestation_id.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/RequestError" }
+        "403": { $ref: "#/components/responses/NotAllowed" }
         "404":
           description: Matter not found in the caller's tenant (cross-tenant ids return 404, not 403)
           content:
             application/json:
               schema: { $ref: "#/components/schemas/RequestError" }
-        "503": { $ref: "#/components/responses/DbUnavailable" }
+        "503": { $ref: "#/components/responses/EngineUnavailable" }
