@@ -64,17 +64,13 @@ components:
     Incident:
       type: object
       properties:
-        incident_id: { type: string }
+        incident_id: { type: string, description: "Public reference built from the published fields; not the internal incident id" }
         component_id: { type: string }
         severity: { type: string }
         title: { type: string }
-        summary: { type: string }
-        impact: { type: [string, "null"] }
         started_at: { type: string, format: date-time }
         resolved_at: { type: [string, "null"], format: date-time }
         resolution_summary: { type: [string, "null"] }
-        source_event: { type: [string, "null"] }
-        workflow_run_id: { type: [string, "null"] }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
 
@@ -86,9 +82,8 @@ paths:
       summary: Aggregated component-status report
       description: >-
         Returns a kye.status.report.v1 payload aggregated from the
-        canonical component inventory, recent health rows in D1
-        (kye_status_components), and unresolved incidents
-        (kye_status_incidents). Overall status is the worst-case of
+        canonical component inventory and the unresolved rows of the
+        incidents table. Overall status is the worst-case of
         all components. Served through a 60-second KV cache to
         prevent thundering-herd polling; the x-cache response header
         reports HIT or MISS. CORS-open (Access-Control-Allow-Origin:
