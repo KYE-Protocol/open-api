@@ -114,6 +114,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
     patch:
       operationId: patchMyTenantSettings
+      x-kye-action-class: kye:action-class:data-mutate
       summary: Update one or more tenant settings fields
       tags: [Tenants]
       responses:
@@ -417,6 +418,7 @@ paths:
         "200": { description: OK }
     post:
       operationId: app.adoptFromLibrary
+      x-kye-action-class: kye:action-class:import
       summary: Adopt a State Library entry into caller's tenant
       tags: [StateLibrary]
       requestBody:
@@ -779,6 +781,8 @@ paths:
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
     post:
       operationId: app-post-purposes
+      x-kye-action-class: kye:action-class:data-mutate
+      x-kye-decision-facts: [class, display_name, lawful_basis]
       summary: Declare a new purpose
       description: >
         Mints a kye:purpose URN for the tenant. The class must be a lowercase
@@ -831,6 +835,7 @@ paths:
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
     post:
       operationId: app-post-classification
+      x-kye-action-class: kye:action-class:data-mutate
       summary: Register a new asset classification
       description: >
         Records the classification exactly as submitted (effective
@@ -881,6 +886,7 @@ paths:
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
     post:
       operationId: app-post-publisher-access-ledger
+      x-kye-action-class: kye:action-class:data-mutate
       summary: Derive and record a Publisher Access Ledger snapshot from a classified-access report
       description: >
         Accepts a kye.crawler_classification.v1 report (records[]) from the
@@ -1128,6 +1134,8 @@ paths:
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
     post:
       operationId: app-post-agents
+      x-kye-action-class: kye:action-class:deploy-agent
+      x-kye-decision-facts: [label, kind, capability_id]
       summary: Register a new agent
       description: >
         Mints a kye:agent URN. New agents start in the pilot lifecycle state
@@ -1294,6 +1302,7 @@ paths:
               schema: { $ref: "#/components/schemas/ErrorResponse" }
     post:
       operationId: app-post-webhooks
+      x-kye-action-class: kye:action-class:data-mutate
       summary: Register a webhook endpoint (signing secret returned once)
       description: >
         Registers an HTTPS endpoint for governance-event delivery. The signing
@@ -1385,6 +1394,7 @@ paths:
               schema: { $ref: "#/components/schemas/ErrorResponse" }
     delete:
       operationId: app-delete-webhook
+      x-kye-action-class: kye:action-class:data-mutate
       summary: Disable a webhook endpoint
       description: >
         Disables rather than row-deletes: `webhook_deliveries` rows reference
@@ -1509,6 +1519,8 @@ paths:
   /api-keys/agent/issue:
     post:
       operationId: app-post-api-keys-agent-issue
+      x-kye-action-class: kye:action-class:api-key-issue
+      x-kye-decision-facts: [principal_id, label, scope, ttl_seconds, heartbeat_interval_seconds]
       summary: Agent-callable M2M issuance of a short-lived heartbeat-bound key
       description: >
         The doctrine-core path (§0.30 agent principal, §0.33 Authority Finality™):
@@ -1542,6 +1554,7 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string } }
     post:
       operationId: app-post-api-keys-agent-renew
+      x-kye-action-class: kye:action-class:api-key-rotate
       summary: Agent-callable heartbeat renewal (re-earn the mandate)
       description: >
         Re-earns a heartbeat-bound key's authority: a renewal MUST pass a fresh
@@ -1573,6 +1586,7 @@ paths:
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
     post:
       operationId: app-post-apps
+      x-kye-action-class: kye:action-class:data-mutate
       summary: Install an app
       description: >
         Mints a kye:app URN. A freshly installed app starts active with zero
@@ -1594,6 +1608,31 @@ paths:
         "400": { description: "invalid_json, invalid_category, display_name_required or invalid_mode" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
 
+  /apps/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    patch:
+      operationId: app-patch-apps-by-id
+      x-kye-action-class: kye:action-class:data-mutate
+      x-kye-decision-facts: [status]
+      summary: Suspend an app, or make it active again
+      description: A suspended app is refused by the Decision Engine from the next decision on, until it is made active again.
+      tags: [Apps]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [active, suspended] }
+      responses:
+        "200": { description: The app's id and its status }
+        "400": { description: invalid_json or invalid_status }
+        "404": { description: not_found }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+
   # ── Assurance cards ─────────────────────────────────────────────────────────
   /assurance-cards:
     get:
@@ -1610,6 +1649,7 @@ paths:
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
     post:
       operationId: app-post-assurance-cards
+      x-kye-action-class: kye:action-class:data-mutate
       summary: Generate a new assurance card
       description: >
         Mints a kye:assurance-card URN with honest timestamps — attested now,
@@ -1659,6 +1699,7 @@ paths:
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
     post:
       operationId: app-post-audit-events
+      x-kye-action-class: kye:action-class:data-mutate
       summary: Append an event to the tenant's audit chain
       description: >
         Appends the next sequence entry, linking prev_hash to the prior row
@@ -1715,6 +1756,7 @@ paths:
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
     put:
       operationId: app-put-behaviour-model
+      x-kye-action-class: kye:action-class:data-mutate
       summary: Replace the tenant's behaviour model (new immutable revision)
       description: >
         Inserts a new unsigned revision; prior revisions are kept immutable
@@ -1763,6 +1805,7 @@ paths:
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
     post:
       operationId: app-post-billing
+      x-kye-action-class: kye:action-class:access-data
       summary: Run the BPS fee simulator
       description: >
         Pure function per §23 §4 — 3 basis points on the transaction value
@@ -1801,6 +1844,7 @@ paths:
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
     post:
       operationId: app-post-connectors
+      x-kye-action-class: kye:action-class:data-mutate
       summary: Install a connector
       description: >
         Mints a kye:connector URN. A freshly installed connector is
@@ -1839,6 +1883,7 @@ paths:
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
     post:
       operationId: app-post-evidence-import
+      x-kye-action-class: kye:action-class:import
       summary: Map a GRC-tool export into a canonical evidence batch
       description: >
         Forwards the upload to the single canonical mapping engine
@@ -1869,6 +1914,181 @@ paths:
         "502": { description: mapping_failed or import_service_unreachable — the mapping engine errored }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
 
+  # ── Onboarding steps (§22): one stored row per step ─────────────────────────
+  /onboarding/application:
+    get:
+      operationId: app-get-onboarding-application
+      summary: Read the onboarding step "application"
+      description: The stored state of the onboarding application; not_started until the tenant saves it.
+      tags: [Onboarding]
+      responses:
+        "200": { description: "The step, its status, its payload and when it was last saved" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+    post:
+      operationId: app-post-onboarding-application
+      x-kye-action-class: kye:action-class:data-mutate
+      summary: Save the onboarding step "application"
+      description: Stores the status and payload of the onboarding application for the caller's tenant.
+      tags: [Onboarding]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status: { type: string, enum: [not_started, in_progress, completed, blocked], default: in_progress }
+                payload: { type: object, description: The step's own content }
+      responses:
+        "200": { description: "The step, its status and when it was saved" }
+        "400": { description: json_parse_failed or invalid_status }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+
+  /onboarding/operating-model:
+    get:
+      operationId: app-get-onboarding-operating-model
+      summary: Read the onboarding step "operating-model"
+      description: The stored state of the operating model the tenant works under; not_started until the tenant saves it.
+      tags: [Onboarding]
+      responses:
+        "200": { description: "The step, its status, its payload and when it was last saved" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+    post:
+      operationId: app-post-onboarding-operating-model
+      x-kye-action-class: kye:action-class:data-mutate
+      summary: Save the onboarding step "operating-model"
+      description: Stores the status and payload of the operating model the tenant works under for the caller's tenant.
+      tags: [Onboarding]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status: { type: string, enum: [not_started, in_progress, completed, blocked], default: in_progress }
+                payload: { type: object, description: The step's own content }
+      responses:
+        "200": { description: "The step, its status and when it was saved" }
+        "400": { description: json_parse_failed or invalid_status }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+
+  /onboarding/stack-bindings:
+    get:
+      operationId: app-get-onboarding-stack-bindings
+      summary: Read the onboarding step "stack-bindings"
+      description: The stored state of the systems the tenant binds; not_started until the tenant saves it.
+      tags: [Onboarding]
+      responses:
+        "200": { description: "The step, its status, its payload and when it was last saved" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+    post:
+      operationId: app-post-onboarding-stack-bindings
+      x-kye-action-class: kye:action-class:data-mutate
+      summary: Save the onboarding step "stack-bindings"
+      description: Stores the status and payload of the systems the tenant binds for the caller's tenant.
+      tags: [Onboarding]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status: { type: string, enum: [not_started, in_progress, completed, blocked], default: in_progress }
+                payload: { type: object, description: The step's own content }
+      responses:
+        "200": { description: "The step, its status and when it was saved" }
+        "400": { description: json_parse_failed or invalid_status }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+
+  /onboarding/shadow-mode:
+    get:
+      operationId: app-get-onboarding-shadow-mode
+      summary: Read the onboarding step "shadow-mode"
+      description: The stored state of the shadow-mode period; not_started until the tenant saves it.
+      tags: [Onboarding]
+      responses:
+        "200": { description: "The step, its status, its payload and when it was last saved" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+    post:
+      operationId: app-post-onboarding-shadow-mode
+      x-kye-action-class: kye:action-class:data-mutate
+      summary: Save the onboarding step "shadow-mode"
+      description: Stores the status and payload of the shadow-mode period for the caller's tenant.
+      tags: [Onboarding]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status: { type: string, enum: [not_started, in_progress, completed, blocked], default: in_progress }
+                payload: { type: object, description: The step's own content }
+      responses:
+        "200": { description: "The step, its status and when it was saved" }
+        "400": { description: json_parse_failed or invalid_status }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+
+  /onboarding/first-evidence-pack:
+    get:
+      operationId: app-get-onboarding-first-evidence-pack
+      summary: Read the onboarding step "first-evidence-pack"
+      description: The stored state of the first evidence pack; not_started until the tenant saves it.
+      tags: [Onboarding]
+      responses:
+        "200": { description: "The step, its status, its payload and when it was last saved" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+    post:
+      operationId: app-post-onboarding-first-evidence-pack
+      x-kye-action-class: kye:action-class:data-mutate
+      summary: Save the onboarding step "first-evidence-pack"
+      description: Stores the status and payload of the first evidence pack for the caller's tenant.
+      tags: [Onboarding]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status: { type: string, enum: [not_started, in_progress, completed, blocked], default: in_progress }
+                payload: { type: object, description: The step's own content }
+      responses:
+        "200": { description: "The step, its status and when it was saved" }
+        "400": { description: json_parse_failed or invalid_status }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+
+  /onboarding/kickoff-brief:
+    get:
+      operationId: app-get-onboarding-kickoff-brief
+      summary: Read the onboarding step "kickoff-brief"
+      description: The stored state of the kickoff brief; not_started until the tenant saves it.
+      tags: [Onboarding]
+      responses:
+        "200": { description: "The step, its status, its payload and when it was last saved" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+    post:
+      operationId: app-post-onboarding-kickoff-brief
+      x-kye-action-class: kye:action-class:data-mutate
+      summary: Save the onboarding step "kickoff-brief"
+      description: Stores the status and payload of the kickoff brief for the caller's tenant.
+      tags: [Onboarding]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status: { type: string, enum: [not_started, in_progress, completed, blocked], default: in_progress }
+                payload: { type: object, description: The step's own content }
+      responses:
+        "200": { description: "The step, its status and when it was saved" }
+        "400": { description: json_parse_failed or invalid_status }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+
   # ── Delegations (§17 authority chain) ───────────────────────────────────────
   /delegations:
     get:
@@ -1885,6 +2105,8 @@ paths:
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
     post:
       operationId: app-post-delegations
+      x-kye-action-class: kye:action-class:grant-access
+      x-kye-decision-facts: [actor, principal, subject, scope, parent_id, ttl_days]
       summary: Create a new delegation
       description: >
         Issues a delegation with a TTL (default 365 days, max 730). When
@@ -1916,6 +2138,7 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string } }
     delete:
       operationId: app-delete-delegations-by-id
+      x-kye-action-class: kye:action-class:revoke-access
       summary: Revoke a delegation (soft-delete)
       description: Sets revoked_at / revoked_by and flips state to revoked; an optional reason is recorded.
       tags: [Delegations]
@@ -1942,6 +2165,7 @@ paths:
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
     post:
       operationId: app-post-drift-events
+      x-kye-action-class: kye:action-class:data-mutate
       summary: Open a new drift event
       description: >
         Records a meaning-continuity drift marker. Unrecognised types default
@@ -1968,6 +2192,7 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string } }
     patch:
       operationId: app-patch-drift-events-by-id
+      x-kye-action-class: kye:action-class:data-mutate
       summary: Close (resolve) a drift event
       description: >
         Marks the event closed with a resolution; unrecognised or absent
@@ -2072,6 +2297,7 @@ paths:
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
     post:
       operationId: app-post-evidence-packs
+      x-kye-action-class: kye:action-class:data-mutate
       summary: Create a new draft evidence pack
       description: >
         Opens a draft pack for the chosen window (default daily) with zero
@@ -2103,6 +2329,7 @@ paths:
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
     post:
       operationId: app-post-evidence-packs-by-id
+      x-kye-action-class: kye:action-class:approve-decision
       summary: Attest a pack (append signer)
       description: >
         Appends the caller as a signer; the pack advances from
@@ -2140,6 +2367,7 @@ paths:
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
     post:
       operationId: app-post-my-listings
+      x-kye-action-class: kye:action-class:data-mutate
       summary: Create a new directory listing (starts as draft)
       description: >
         Mints a kye:listing URN. A new listing starts as draft — it must be
@@ -2172,6 +2400,8 @@ paths:
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
     post:
       operationId: app-post-partners
+      x-kye-action-class: kye:action-class:entity-onboard
+      x-kye-decision-facts: [name, class, assurance, status]
       summary: Onboard a new partner
       description: >
         Registers a third-party partner under the tenant's authority.
@@ -2210,6 +2440,7 @@ paths:
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
     post:
       operationId: app-post-plugins
+      x-kye-action-class: kye:action-class:data-mutate
       summary: Install a plugin
       description: >
         Mints a kye:plugin URN. A freshly installed plugin is disabled until
@@ -2247,6 +2478,8 @@ paths:
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
     post:
       operationId: app-post-purpose-permissions
+      x-kye-action-class: kye:action-class:purpose-grant
+      x-kye-decision-facts: [grantee, purpose, scope, ttl_days]
       summary: Issue a new Purpose Permission
       description: >
         Issues an active grant with a TTL (default 90 days, max 365). The
@@ -2274,6 +2507,7 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string } }
     patch:
       operationId: app-patch-purpose-permissions-by-id
+      x-kye-action-class: kye:action-class:purpose-grant
       summary: Reconfirm a Purpose Permission (extend expiry)
       description: >
         Extends the grant by ttl_days (default 90, max 365) from now, records
@@ -2294,6 +2528,7 @@ paths:
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
     delete:
       operationId: app-delete-purpose-permissions-by-id
+      x-kye-action-class: kye:action-class:purpose-revoke
       summary: Revoke a Purpose Permission (soft-delete)
       description: Sets revoked_at / revoked_by and flips status to revoked; an optional reason is recorded.
       tags: [PurposePermissions]
@@ -2320,6 +2555,7 @@ paths:
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
     post:
       operationId: app-post-replay
+      x-kye-action-class: kye:action-class:access-data
       summary: Queue a new replay of an evidence pack
       description: >
         Queues a run in the pending verdict — only the Replay Engine may
@@ -2357,6 +2593,7 @@ paths:
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
     post:
       operationId: app-post-risk
+      x-kye-action-class: kye:action-class:data-mutate
       summary: Register a new risk assessment for a subject
       description: >
         Records the assessment exactly as submitted — no fabricated scores or
@@ -2407,6 +2644,8 @@ paths:
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
     post:
       operationId: app-post-scopes
+      x-kye-action-class: kye:action-class:scope-grant
+      x-kye-decision-facts: [capability, jurisdiction, datasets]
       summary: Declare a new scope
       description: >
         Mints a kye:scope URN. A freshly declared scope starts active with
@@ -2453,6 +2692,7 @@ paths:
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
     post:
       operationId: app-post-state-machine-assignment
+      x-kye-action-class: kye:action-class:data-mutate
       summary: Assign a state machine to an entity
       description: >
         Verifies the referenced state machine exists and belongs to the
@@ -2481,6 +2721,7 @@ paths:
   /stripe/checkout-session:
     post:
       operationId: app-post-stripe-checkout-session
+      x-kye-action-class: kye:action-class:payment
       summary: Create a Stripe Checkout Session for the tenant's subscription
       description: >
         Creates a subscription-mode Checkout Session via the Stripe REST API,
@@ -2522,6 +2763,7 @@ paths:
   /stripe/portal-session:
     post:
       operationId: app-post-stripe-portal-session
+      x-kye-action-class: kye:action-class:access-data
       summary: Create a Stripe Customer Portal session
       description: >
         Looks up the tenant's stripe_customer_id from its most recent
@@ -2578,6 +2820,7 @@ paths:
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
     post:
       operationId: app-post-widgets
+      x-kye-action-class: kye:action-class:api-key-issue
       summary: Generate a new widget embed
       description: >
         Mints a kye:widget URN with a fresh 24-character embed key and returns
@@ -2604,6 +2847,7 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string } }
     delete:
       operationId: app-delete-widgets-by-id
+      x-kye-action-class: kye:action-class:api-key-revoke
       summary: Revoke a widget (soft-delete)
       description: Flips status to revoked and sets revoked_at; the embed CDN then serves 410 for this widget.
       tags: [Widgets]
@@ -2613,6 +2857,7 @@ paths:
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
     post:
       operationId: app-post-widgets-by-id
+      x-kye-action-class: kye:action-class:api-key-rotate
       summary: Rotate a widget's embed key
       description: >
         Issues a fresh 24-character embed key for an unrevoked widget. The
