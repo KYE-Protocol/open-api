@@ -180,6 +180,7 @@ paths:
               schema: { $ref: "#/components/schemas/ErrorResponse" }
     patch:
       operationId: app-patch-api-v1-partner-settings
+      x-kye-action-class: kye:action-class:data-mutate
       summary: Update the consultant's editable profile fields
       description: >-
         Parameterised D1 update of the consultants row. Only the
@@ -425,6 +426,7 @@ paths:
         "503": { $ref: "#/components/responses/DbUnavailable" }
     post:
       operationId: app-post-api-v1-partner-deal-registrations
+      x-kye-action-class: kye:action-class:data-mutate
       summary: Register a new deal
       description: >-
         Persists a kye.deal_registration.v1 row tracked against the
@@ -722,6 +724,7 @@ paths:
   /api/v1/partner/replay-verify:
     post:
       operationId: app-post-api-v1-partner-replay-verify
+      x-kye-action-class: kye:action-class:access-data
       summary: Verify a KYE-anchored artefact
       description: >-
         Two clearly-separated verdict layers. (1) DISCLOSED — real
