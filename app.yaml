@@ -59,6 +59,31 @@ components:
             $ref: "#/components/schemas/ErrorResponse"
 
   schemas:
+    PasskeyAssertion:
+      type: object
+      description: What the device returns when it signs. Every value is base64url.
+      required: [id, client_data_json, authenticator_data, signature]
+      properties:
+        id: { type: string }
+        client_data_json: { type: string }
+        authenticator_data: { type: string }
+        signature: { type: string }
+    PasskeyCredential:
+      type: object
+      description: What the device returns when it creates a passkey. Text values are base64url; the public key is SPKI.
+      required: [id, algorithm, public_key, client_data_json, authenticator_data]
+      properties:
+        id: { type: string }
+        algorithm: { type: integer, enum: [-7, -8, -257] }
+        public_key: { type: string }
+        client_data_json: { type: string }
+        authenticator_data: { type: string }
+    SignedStatement:
+      type: object
+      required: [statement_id, assertion]
+      properties:
+        statement_id: { type: string }
+        assertion: { $ref: "#/components/schemas/PasskeyAssertion" }
     ErrorResponse:
       type: object
       required: [ok, error]
@@ -949,7 +974,9 @@ paths:
       description: >
         The signed-in tenant member approves a pending action proposal. The
         approver must not be the requester and must hold an active decision
-        right with the `approve` stage. The act is decided by the Decision
+        right with the `approve` stage. The approval is signed with the approver's
+        own passkey over this one proposal, and the signature is kept with it.
+        The act is decided by the Decision
         Engine and carries its own evidence pack; when the proposal's approval
         mode is satisfied the held decision is resumed and its final verdict is
         returned. An API key cannot approve.
@@ -962,9 +989,10 @@ paths:
               type: object
               properties:
                 comment: { type: string, maxLength: 2000 }
+                signed: { $ref: "#/components/schemas/SignedStatement" }
       responses:
         "200": { description: "approval{schema kye.governedui.approval.v1, approval_id, decision_id, evidence_pack_id}, the proposal's new state, and the resumed decision when quorum was met" }
-        "403": { description: "approval_requires_a_signed_in_approver, approver_holds_no_decision_right or approver_act_refused (with reason_code, decision_id, evidence_pack_id)" }
+        "403": { description: "approval_requires_a_signed_in_approver, approver_holds_no_decision_right, the one thing that was wrong with the signature, or approver_act_refused (with reason_code such as approval_not_signed, decision_id, evidence_pack_id)" }
         "404": { description: proposal_not_found }
         "409": { description: "proposal_expired, proposal_not_pending or approver_already_acted" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
@@ -993,6 +1021,97 @@ paths:
         "403": { description: "approval_requires_a_signed_in_approver, approver_holds_no_decision_right or approver_act_refused" }
         "404": { description: proposal_not_found }
         "409": { description: "proposal_expired, proposal_not_pending or approver_already_acted" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+
+  /passkeys:
+    get:
+      operationId: app-get-passkeys
+      summary: List your passkeys
+      description: >
+        The signed-in person's own passkeys in this tenant, and whether adding
+        the first one needs a fresh sign-in.
+      tags: [Approvals]
+      responses:
+        "200": { description: "count, passkeys[]{passkey_id, label, synced, created_at, last_used_at} and sign_in_needed" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+    post:
+      operationId: app-post-passkeys
+      summary: Add a passkey
+      description: >
+        Adds the passkey a device just created over a statement from
+        `/passkeys/statements`. The first passkey needs a sign-in made in the
+        last few minutes; every later one is also signed with a passkey the
+        person already has. The Decision Engine decides the act.
+      tags: [Approvals]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [statement_id, label, credential]
+              properties:
+                statement_id: { type: string }
+                label: { type: string, maxLength: 80 }
+                credential: { $ref: "#/components/schemas/PasskeyCredential" }
+                assertion: { $ref: "#/components/schemas/PasskeyAssertion" }
+      responses:
+        "201": { description: "passkey{passkey_id, label, synced, created_at} with the act's decision_id and evidence_pack_id" }
+        "400": { description: "invalid_json or missing_label" }
+        "403": { description: "sign_in_again, passkey_add_refused, or the one thing that was wrong with the device's answer" }
+        "409": { description: passkey_not_added }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+
+  /passkeys/statements:
+    post:
+      operationId: app-post-passkey-statement
+      summary: Get the text your device signs
+      description: >
+        Writes the statement for one act: adding a passkey, removing one, or
+        approving a held action. It names the act, its subject, the person, the
+        tenant and an end time, and it can be used once. Nothing is approved or
+        changed until the act presents the signature.
+      tags: [Approvals]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [act]
+              properties:
+                act: { type: string, enum: [passkey.add, passkey.remove, approval.approve] }
+                proposal_id: { type: string, description: "For approval.approve" }
+                passkey_id: { type: string, description: "For passkey.remove" }
+      responses:
+        "201": { description: "statement_id, statement, challenge (its sha256, base64url), expires_at, rp_id, passkeys[] and algorithms[]" }
+        "400": { description: "invalid_json or act_not_signable" }
+        "403": { description: sign_in_again }
+        "404": { description: "proposal_not_found or passkey_not_found" }
+        "409": { description: no_passkey }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+
+  /passkeys/{id}/remove:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string }, description: "The passkey_id" }
+    post:
+      operationId: app-post-passkey-remove
+      summary: Remove a passkey
+      description: >
+        A person removes their own passkey, or an administrator removes a
+        colleague's so they can start again. The act is signed with a passkey of
+        the person removing it, and the Decision Engine decides it. Approvals the
+        removed passkey signed can still be checked.
+      tags: [Approvals]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SignedStatement" }
+      responses:
+        "200": { description: "passkey_id and removed_at with the act's decision_id and evidence_pack_id" }
+        "403": { description: "passkey_remove_refused, or the one thing that was wrong with the signature" }
+        "404": { description: passkey_not_found }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
 
   /decision-rights:
