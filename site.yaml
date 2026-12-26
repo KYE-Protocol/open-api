@@ -1216,59 +1216,6 @@ paths:
             text/plain:
               schema: { type: string }
 
-  "/trust/self-audit/live/{[path}]":
-    get:
-      operationId: site-get-trust-self-audit-live-by-path
-      summary: Fetch a production-signed live self-audit bundle (public)
-      description: |
-        Public read side of §0.3 self-governance-on-production: serves
-        the Ed25519-signed live self-audit bundles the
-        kye-self-audit-daemon Worker publishes to the shared R2 bucket.
-        The catch-all segment addresses one partition —
-        `latest`, `latest/bundle.json`, `<YYYY-MM-DD>/` or
-        `<YYYY-MM-DD>/bundle.json`; an empty segment resolves to
-        `latest`. Any other shape is rejected (no arbitrary R2
-        traversal). Anyone can verify the signature against
-        /trust/self-audit-jwks.json with
-        `node scripts/verify-self-audit.mjs`. Edge-cached 5 minutes.
-      tags: [Trust]
-      x-kye-source-file: public/site/functions/trust/self-audit/live/[[path]].js
-      parameters:
-        - name: "[path"
-          in: path
-          required: true
-          schema: { type: string }
-          description: >-
-            Catch-all partition selector — `latest` or a `YYYY-MM-DD`
-            date, optionally followed by `/bundle.json`.
-      responses:
-        "200":
-          description: The signed bundle bytes, verbatim
-          headers:
-            x-kye-trust-surface:
-              schema: { type: string }
-              description: self-audit-live
-            x-kye-key-class:
-              schema: { type: string }
-              description: production
-          content:
-            application/json:
-              schema:
-                type: object
-                description: Ed25519-signed self-audit bundle envelope
-        "404":
-          description: >-
-            Non-addressable path shape (`not_found`) or no bundle
-            published for the partition yet (`no_live_bundle`)
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/ErrorResponse" }
-        "503":
-          description: R2 binding not attached on this deployment (`r2_binding_unavailable`) — honest machine-readable fail, never a synthesised bundle
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/ErrorResponse" }
-
   /webhooks/clerk:
     get:
       operationId: site-get-webhooks-clerk
