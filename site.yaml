@@ -28,8 +28,6 @@ servers:
 security: []
 
 tags:
-  - name: Internal
-    description: Operator-only diagnostics (shared-secret gated)
   - name: LeadCapture
     description: Public application + enquiry forms
   - name: Dsar
@@ -48,14 +46,6 @@ tags:
     description: Public self-audit trust surface (§0.3 read side)
 
 components:
-  securitySchemes:
-    HealthcheckBearer:
-      type: http
-      scheme: bearer
-      description: >-
-        Shared secret (HEALTHCHECK_INTERNAL_TOKEN on the kye-protocol
-        Pages project) passed by the healthcheck-workers.yml workflow.
-
   schemas:
     ErrorResponse:
       type: object
@@ -94,101 +84,6 @@ components:
           schema: { $ref: "#/components/schemas/RateLimitedResponse" }
 
 paths:
-  /api/_internal/comms-send-probe:
-    post:
-      operationId: site-post-api-internal-comms-send-probe
-      summary: End-to-end outbound email proof through the production path (operator-only)
-      description: |
-        Asks the comms engine, over the same signed service binding every
-        production caller uses, to send one real email to the info mailbox,
-        proving the Pages → comms engine → mail sender → Cloudflare Email
-        Sending path. Gated by the `HEALTHCHECK_INTERNAL_TOKEN` shared secret
-        and fails closed when it is not configured. A successful run sends a
-        real email; the heartbeat cadence bounds that to four a day.
-      tags: [Internal]
-      x-kye-source-file: public/site/functions/api/_internal/comms-send-probe.js
-      security:
-        - HealthcheckBearer: []
-      responses:
-        "200":
-          description: The engine accepted and sent the probe
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  ok: { type: boolean }
-                  dispatch_id: { type: [string, "null"] }
-                  sent: { type: [boolean, "null"] }
-        "401": { description: unauthorized }
-        "502": { description: "dispatch_failed (or the engine's own error) with its status" }
-
-  /api/_internal/healthcheck-workers:
-    get:
-      operationId: site-get-api-internal-healthcheck-workers
-      summary: Fan-out healthcheck of every deployed KYE Worker (operator-only)
-      description: |
-        Probes each deployed KYE Worker's `/healthz` via the Service
-        bindings configured on the kye-protocol Pages project (the only
-        reachable path because every Worker runs with `workers_dev=false`
-        and no public route). Returns one JSON payload with a per-worker
-        status, latency and version, plus a summary block; the
-        healthcheck-workers.yml workflow archives it to
-        `_diagnostics/healthcheck/<ts>.json`. Gated by the
-        `HEALTHCHECK_INTERNAL_TOKEN` shared secret when set.
-      tags: [Internal]
-      x-kye-source-file: public/site/functions/api/_internal/healthcheck-workers.js
-      security:
-        - HealthcheckBearer: []
-      responses:
-        "200":
-          description: Every probed Worker reported healthy
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  run_at: { type: string, format: date-time }
-                  workers:
-                    type: array
-                    items:
-                      type: object
-                      properties:
-                        name: { type: string }
-                        status: { type: string, enum: [healthy, unhealthy] }
-                        checks: { type: [object, "null"] }
-                        version: { type: [string, "null"] }
-                        deployed_at: { type: [string, "null"] }
-                        http_status: { type: integer }
-                        latency_ms: { type: integer }
-                        error: { type: [string, "null"] }
-                  summary:
-                    type: object
-                    properties:
-                      total: { type: integer }
-                      healthy: { type: integer }
-                      unhealthy: { type: integer }
-                      unhealthy_names:
-                        type: array
-                        items: { type: string }
-        "207":
-          description: >-
-            Multi-status — at least one Worker reported unhealthy (same
-            body shape as the 200).
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  run_at: { type: string, format: date-time }
-                  workers: { type: array, items: { type: object } }
-                  summary: { type: object }
-        "401":
-          description: Bearer token missing or mismatched
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/ErrorResponse" }
-
   /api/audit-pilot:
     get:
       operationId: site-get-api-audit-pilot
