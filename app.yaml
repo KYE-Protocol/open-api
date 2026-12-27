@@ -1113,6 +1113,44 @@ paths:
         "404": { description: passkey_not_found }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
 
+  /notification-devices:
+    get:
+      operationId: app-get-notification-devices
+      summary: See whether your devices are told
+      description: >
+        The public key a browser subscribes with, and how many of the signed-in
+        person's devices are told when an approval waits.
+      tags: [Approvals]
+      responses:
+        "200": { description: "public_key (null until the sender has made one) and count" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+    post:
+      operationId: app-post-notification-devices
+      summary: Tell this device, or stop telling it
+      description: >
+        Adds or removes one of the person's own devices. Only a person who holds
+        a passkey can be told. A notice carries no content: it says that
+        something waits. The Decision Engine decides the act.
+      tags: [Approvals]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [address]
+              properties:
+                address: { type: string, maxLength: 2000, description: "The push address the browser gave this device" }
+                stop: { type: boolean, description: "true to stop telling it" }
+      responses:
+        "200": { description: "count; with the act's decision_id and evidence_pack_id when a device was removed" }
+        "201": { description: "count with the act's decision_id and evidence_pack_id" }
+        "400": { description: "invalid_json or not_a_push_address" }
+        "403": { description: notification_device_refused }
+        "404": { description: device_not_found }
+        "409": { description: "no_passkey or too_many_devices" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+
   /decision-rights:
     get:
       operationId: app-get-decision-rights
