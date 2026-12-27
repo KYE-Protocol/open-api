@@ -529,16 +529,16 @@ paths:
       operationId: app-get-dashboard-snapshot
       summary: Combined dashboard snapshot (SSE poll-fallback)
       description: >
-        Poll fallback for clients whose EventSource connection to
-        /stream/dashboard fails. Returns the last 50 decisions, the authority
-        graph, the 24x7 density heatmap, the edge infra topology, and the §0.3
+        What a page needs when it opens, and again every 30 seconds while
+        /stream/dashboard cannot be reached. Returns the last 50 decisions, the authority
+        graph, the 24x7 density heatmap and the
         attestation envelope for the read. A client-supplied tenant_id that
         diverges from the session-resolved tenant is refused per §0.11.
       tags: [Dashboard]
       parameters:
         - { name: tenant_id, in: query, schema: { type: string }, description: Optional echo of the caller's tenant; refused with 403 if it diverges from the session }
       responses:
-        "200": { description: "Snapshot with decisions, density_heatmap, authority_graph, infra_topology, attestation" }
+        "200": { description: "Snapshot with decisions, density_heatmap, authority_graph, attestation" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { description: cross_tenant_smuggle_refused — client tenant_id diverges from session (refusal attestation included) }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
@@ -611,9 +611,8 @@ paths:
       summary: Edge-infrastructure topology snapshot
       description: >
         Returns the kye.infra_topology.v1 graph (Worker, D1, Queue, R2, KV
-        nodes plus read/write/produce/consume edges) for the
-        kye-infra-topology web component. Each node carries the §51 No-SPOF
-        posture; D1 status reflects whether the KYE_DB binding is reachable.
+        nodes plus read/write/produce/consume edges). A status is "unknown"
+        unless something measured it.
         Per-tenant throughput values are honest zeros until the per-binding
         counter export ships.
       tags: [Dashboard]
