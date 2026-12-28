@@ -3955,8 +3955,9 @@ paths:
         high-risk, escalated, second-approval-pending, or decided.
         Additional filters: `risk_level` and free-text `q` over
         proposal_id / actor_id / action_type / tenant_id. Returns a KPI
-        block (pending, high_risk, escalated, second_approval). Fails
-        silent (empty list) on a cold DB. Owner-only, read-only.
+        block (pending, high_risk, escalated, second_approval). A request
+        past its deadline is `expired` and listed under decided. A store
+        that cannot be read answers 503. Owner-only, read-only.
         Schema authority: kye.governedui.action_proposal.v1.
       tags: [ApprovalQueue]
       x-kye-source-file: public/admin/functions/api/v1/approval-queue.js

@@ -954,14 +954,16 @@ paths:
         Backs the GovernedUI approval queue (envelope
         kye.governedui.action_proposal.v1). Optional risk-level and
         approval-mode filters; KPI counts pending / approved / rejected /
-        escalated proposals.
+        escalated proposals. A waiting request carries `signs`, the subject an
+        approver's passkey signs, and `you` states what the caller may do. A
+        request past its deadline is answered `expired`.
       tags: [Approvals]
       parameters:
         - { name: risk_level, in: query, schema: { type: string, enum: [low, medium, high, critical] } }
         - { name: approval_mode, in: query, schema: { type: string, enum: [single_approver, two_person, two_person_with_legal, delegated, auto] } }
         - { name: limit, in: query, schema: { type: integer, default: 50, minimum: 1, maximum: 500 } }
       responses:
-        "200": { description: "Proposal rows (proposal_id, actor_id, action_type, target_system, risk_level, approval_mode, state, proposed_at, decided_at, decided_by) plus kpi" }
+        "200": { description: "Proposal rows (proposal_id, actor_id, action_type, target_system, payload_summary, risk_level, approval_mode, state, proposed_at, expires_at, decided_at, decided_by, requested_by, requested_action, required_approvals, approvals_recorded, origin_decision_id, origin_evidence_pack_id, about, signs) plus kpi, signed_approvals and you (person_id, may_approve, passkeys)" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
 
   /action-approvals/{id}/approve:
