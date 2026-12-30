@@ -1390,17 +1390,18 @@ paths:
             evidence.html), replay_seed, latency_ms, the sealed
             evidence_pack (Ed25519, offline-verifiable), and meter: the id of
             the one agent_action usage row recorded with this decision, and
-            the quota used when a quota applies. A replayed answer records no
+            the allowance used and left. A replayed answer records no
             new usage, so its event_id is null.
         "400": { description: "invalid_json | missing_subject | subject_not_kye_urn | missing_action | action_malformed | missing_purpose" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { description: "permission_scope_exceeded — key lacks runtime:write / runtime:*" }
+        "402": { description: "no_allowance: the tenant holds no paid product that includes decisions" }
         "429":
           description: >
-            quota_exceeded — the tenant's monthly agent_action quota is
-            exhausted (governed refusal with a patent-safe evidence
-            reference and quota {used, limit, remaining, resets_at};
-            configure via KYE_AGENT_ACTION_MONTHLY_QUOTA, 0 = unlimited).
+            quota_exceeded: every decision the tenant's paid products include
+            for this period is used (a governed refusal with a patent-safe
+            evidence reference and quota {used, limit, remaining, resets_at}).
+        "503": { description: "usage_unreadable: the recorded use or the allowance cannot be read, so the decision is held · decision_engine_unbound · db_binding_missing" }
 
   # ── API keys ────────────────────────────────────────────────────────────────
   /webhooks:
@@ -2935,11 +2936,13 @@ paths:
       summary: Usage and billing aggregates for the caller's tenant
       description: >
         Month-to-date decision count, evidence packs created, AI cost and
-        token totals, a 4-week weekly decision sparkline, and a 30-day meter
-        summary grouped by meter class. Honest zeros when tables are empty.
+        token totals, a 4-week weekly decision sparkline, a 30-day meter summary
+        grouped by meter class, and the allowance the runtime enforces: what
+        the tenant's paid products include, how much is used and left, and when
+        it renews.
       tags: [Usage]
       responses:
-        "200": { description: "decisions_month, evidence_packs_month, ai_cost_month, ai_tokens_month, weekly_decisions, meters" }
+        "200": { description: "decisions_month, evidence_packs_month, ai_cost_month, ai_tokens_month, weekly_decisions, meters, quotas.agent_action {reason, used, limit, remaining, resets_at}; reason is null, no_allowance, quota_exceeded or usage_unreadable" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
 
   # ── White-label branding ────────────────────────────────────────────────────
