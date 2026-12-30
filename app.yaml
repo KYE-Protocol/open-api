@@ -1388,16 +1388,10 @@ paths:
             (kye:decision:<hex>, replay-stable), evidence (patent-safe
             audit_reference), verify_url (receipt deep-link on
             evidence.html), replay_seed, latency_ms, the sealed
-            evidence_pack (Ed25519, offline-verifiable), and meter — the
-            agent_action billing-meter event id plus the honest Stripe
-            transmission state (pending_configuration |
-            pending_customer_link | scheduled_hourly_forwarding |
-            forwarded_per_call | forward_failed_recorded_locally) plus
-            quota consumption when enforced. Transmission granularity is
-            configurable: batch_hourly (default — the canonical hourly
-            meter pipeline is the ONE Stripe reporter) or per_call
-            (KYE_STRIPE_METER_GRANULARITY=per_call — an immediate
-            idempotent push once Stripe keys are configured).
+            evidence_pack (Ed25519, offline-verifiable), and meter: the id of
+            the one agent_action usage row recorded with this decision, and
+            the quota used when a quota applies. A replayed answer records no
+            new usage, so its event_id is null.
         "400": { description: "invalid_json | missing_subject | subject_not_kye_urn | missing_action | action_malformed | missing_purpose" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { description: "permission_scope_exceeded — key lacks runtime:write / runtime:*" }
