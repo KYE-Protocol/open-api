@@ -801,7 +801,7 @@ paths:
         under /purpose-permissions; this registry holds the definitions.
       tags: [Purposes]
       responses:
-        "200": { description: "Purpose rows (purpose_id, class, display_name, lawful_basis, active_grants, status) plus kpi" }
+        "200": { description: "Purpose rows (purpose_id, class, display_name, lawful_basis, active_grants, status, and purpose_class_id: the name a runtime request gives the purpose) plus kpi" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
     post:
       operationId: app-post-purposes
@@ -1022,6 +1022,94 @@ paths:
         "403": { description: "approval_requires_a_signed_in_approver, approver_holds_no_decision_right or approver_act_refused" }
         "404": { description: proposal_not_found }
         "409": { description: "proposal_expired, proposal_not_pending or approver_already_acted" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+
+  /sign-in/link:
+    post:
+      operationId: app-post-sign-in-link
+      summary: Ask for a sign-in link
+      description: >
+        Sends a one-time link to the address. Open to anyone: a new address gets
+        a free test workspace when its link is opened. The answer is the same
+        whether or not the address is known.
+      tags: [Sign-in]
+      security: []
+      x-kye-not-consequential: Sends one message and changes nobody's rights; opening the link is the decided act.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, accepts]
+              properties:
+                email: { type: string, format: email, maxLength: 254 }
+                accepts:
+                  type: array
+                  description: What the person accepts; both are needed.
+                  items: { type: string, enum: [terms, privacy] }
+      responses:
+        "202": { description: "minutes: how long the link can be opened; ask: the secret with which this page may use the code in the same mail" }
+        "400": { description: "invalid_json, invalid_email or terms_not_accepted" }
+        "403": { description: "not_from_this_site: the request came from another site's page" }
+        "429": { description: too_many_links }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+
+  /sign-in/open:
+    post:
+      operationId: app-post-sign-in-open
+      summary: Open a sign-in link
+      description: >
+        Opens a link once and starts a session in a cookie no script can read.
+        The Decision Engine decides the act on the link's own facts and seals
+        the evidence, for a refusal as well. A first link also opens a free test
+        workspace.
+      tags: [Sign-in]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: The link's own token, or the code from the mail with the ask of the page that asked for it.
+              properties:
+                token: { type: string, minLength: 43, maxLength: 43 }
+                ask: { type: string, minLength: 43, maxLength: 43 }
+                code: { type: string, pattern: "^[0-9]{4} ?[0-9]{4}$", description: Eight digits. Five tries. }
+              oneOf:
+                - required: [token]
+                - required: [ask, code]
+      responses:
+        "200": { description: "first_time and workspace{id, kind} with the act's decision_id and evidence_pack_id" }
+        "400": { description: invalid_json }
+        "403": { description: "link_not_valid (used, too late or not ours), code_not_valid or not_from_this_site" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+
+  /sign-in/session:
+    get:
+      operationId: app-get-sign-in-session
+      summary: Who is signed in
+      description: >
+        Whether somebody is signed in with a KYE link in this browser and, if so,
+        their address, their workspace and when the session ends.
+      tags: [Sign-in]
+      security: []
+      responses:
+        "200": { description: "signed_in; when true also email, workspace{id, kind} and ends_at" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+
+  /sign-in/out:
+    post:
+      operationId: app-post-sign-in-out
+      summary: Sign out on this device
+      description: Ends this session. Sessions on other devices go on.
+      tags: [Sign-in]
+      security: []
+      x-kye-not-consequential: A person ending their own session gives up a right and gains none.
+      responses:
+        "200": { description: The session is over and its cookie is removed }
+        "403": { description: "not_from_this_site: the request came from another site's page" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
 
   /passkeys:
@@ -1284,8 +1372,8 @@ paths:
         Merges the explicit agents registry with per-agent activity derived
         from the decisions ledger (decision_count, last_seen_at, allow /
         review / deny counts). Registry rows are authoritative for metadata;
-        agents observed only in decisions appear with null metadata. Sorted by
-        last activity.
+        agents observed only in decisions appear with null metadata; people who
+        acted are not agents and are not listed. Sorted by last activity.
       tags: [Agents]
       responses:
         "200": { description: Merged agent list with registry metadata and activity counts }
@@ -1587,13 +1675,15 @@ paths:
         only its SHA-256 hash is persisted.
       tags: [ApiKeys]
       responses:
-        "200": { description: Key metadata rows (no secrets) }
+        "200": { description: "Key metadata rows (no secrets) and key_kind, the one kind of key this workspace makes (live or test)" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
     post:
       operationId: app-post-api-keys
       summary: Create a new API key (secret returned once)
       description: >
-        Mints a kye_<live|test>_ key with 192 bits of entropy. The plaintext
+        Mints a kye_<live|test>_ key with 192 bits of entropy. The workspace
+        decides the kind: a production workspace makes live keys, every other
+        workspace makes test keys. The plaintext
         secret is returned exactly once in this response; only its SHA-256
         hash and 12-character display prefix are persisted. Unrecognised
         scopes are dropped; an empty scope defaults to runtime:read.
@@ -1610,7 +1700,7 @@ paths:
                 scope:
                   type: string
                   description: "Comma-separated scopes from the canonical kye:dictionary:api-key-scopes: runtime:read, runtime:write, runtime:*, evidence:read, evidence:write, attestation:write, directory:read, directory:write, admin:*"
-                env: { type: string, enum: [live, test], default: live }
+                env: { type: string, enum: [live, test], description: "Optional. The kind of key you expect; a kind this workspace does not make is refused with 409 key_kind_not_available. Omit it to take the workspace's own kind." }
                 ttl_days:
                   type: integer
                   minimum: 1
@@ -1622,9 +1712,11 @@ paths:
                   maxItems: 32
                   items: { type: string }
                   description: "Optional. The IPv4 or IPv6 addresses and CIDR networks the key may be used from; a request from any other address is refused. Omit it for any address."
+                agent_id: { type: string, description: "Optional. The agent of this workspace the key is for. Such a key asks in that agent's name only. Omit it for your own software." }
       responses:
         "201": { description: "Key metadata (incl. expires_at) plus the one-time plaintext secret, an Authority Finality receipt (patent-safe evidence), and a copy-now warning" }
-        "400": { description: "invalid_json, missing_label, invalid_ttl or invalid_ip_allowlist" }
+        "400": { description: "invalid_json, missing_label, reserved_label, invalid_ttl, invalid_ip_allowlist or agent_not_registered" }
+        "409": { description: "key_kind_not_available: the body named a kind this workspace does not make; key_kind names the one it does" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
 
   /api-keys/{id}:
@@ -1647,7 +1739,7 @@ paths:
       operationId: app-post-api-keys-rotate
       summary: Rotate an API key (mint successor + grace-window the predecessor)
       description: >
-        Mints a successor key inheriting the predecessor's scope/env, marks the
+        Mints a successor key with the predecessor's scope, agent, addresses and end date, marks the
         predecessor status=rotated with a bounded grace window (default 3600s,
         during which it still verifies before it expires; never later than the end
         it already had), and emits
@@ -2272,10 +2364,10 @@ paths:
           application/json:
             schema:
               type: object
-              required: [actor, principal, subject, scope]
+              required: [actor, subject, scope]
               properties:
                 actor: { type: string, maxLength: 200 }
-                principal: { type: string, maxLength: 200 }
+                principal: { type: string, maxLength: 200, description: Who gives the authority. Omit it to give your own; the signed-in person is recorded. }
                 subject: { type: string, maxLength: 200 }
                 scope: { type: string, maxLength: 400 }
                 parent_id: { type: string, maxLength: 200, description: Parent delegation to attenuate }
