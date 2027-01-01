@@ -1118,10 +1118,11 @@ paths:
       summary: List your passkeys
       description: >
         The signed-in person's own passkeys in this tenant, and whether adding
-        the first one needs a fresh sign-in.
+        the first one needs a fresh sign-in. Also whether an unused recovery code
+        exists, and the unlock that waits or is open.
       tags: [Approvals]
       responses:
-        "200": { description: "count, passkeys[]{passkey_id, label, synced, created_at, last_used_at} and sign_in_needed" }
+        "200": { description: "count, passkeys[]{passkey_id, label, synced, created_at, last_used_at}, sign_in_needed, recovery_code (true or false) and unlock{state, opens_at, ends_at} or null" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
     post:
       operationId: app-post-passkeys
@@ -1130,7 +1131,10 @@ paths:
         Adds the passkey a device just created over a statement from
         `/passkeys/statements`. The first passkey needs a sign-in made in the
         last few minutes; every later one is also signed with a passkey the
-        person already has. The Decision Engine decides the act.
+        person already has. Someone who lost every device gives their recovery
+        code instead, or uses an unlock that has finished waiting. The first
+        answer carries a recovery code, shown once. The Decision Engine decides
+        the act.
       tags: [Approvals]
       requestBody:
         required: true
@@ -1144,10 +1148,11 @@ paths:
                 label: { type: string, maxLength: 80 }
                 credential: { $ref: "#/components/schemas/PasskeyCredential" }
                 assertion: { $ref: "#/components/schemas/PasskeyAssertion" }
+                recovery_code: { type: string, maxLength: 40, description: "Instead of assertion, when every device is lost" }
       responses:
-        "201": { description: "passkey{passkey_id, label, synced, created_at} with the act's decision_id and evidence_pack_id" }
+        "201": { description: "passkey{passkey_id, label, synced, created_at}, and recovery_code when a new one was made, with the act's decision_id and evidence_pack_id" }
         "400": { description: "invalid_json or missing_label" }
-        "403": { description: "sign_in_again, passkey_add_refused, or the one thing that was wrong with the device's answer" }
+        "403": { description: "sign_in_again, not_vouched_for, recovery_code_not_valid, unlock_not_open_yet, passkey_add_refused, or the one thing that was wrong with the device's answer" }
         "409": { description: passkey_not_added }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
 
@@ -1169,7 +1174,7 @@ paths:
               type: object
               required: [act]
               properties:
-                act: { type: string, enum: [passkey.add, passkey.remove, approval.approve] }
+                act: { type: string, enum: [passkey.add, passkey.remove, passkey.code, approval.approve] }
                 proposal_id: { type: string, description: "For approval.approve" }
                 passkey_id: { type: string, description: "For passkey.remove" }
       responses:
@@ -1178,6 +1183,37 @@ paths:
         "403": { description: sign_in_again }
         "404": { description: "proposal_not_found or passkey_not_found" }
         "409": { description: no_passkey }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+
+  /passkeys/unlock:
+    post:
+      operationId: app-post-passkey-unlock
+      summary: Get back in without your passkey
+      description: >
+        For someone who lost every device. `start` needs a sign-in made in the
+        last few minutes, is announced by mail and waits a day; then one new
+        passkey can be added. `stop` ends it. `code` makes a new recovery code,
+        signed with a passkey the person has, and ends the old one. The Decision
+        Engine decides each act.
+      tags: [Approvals]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [act]
+              properties:
+                act: { type: string, enum: [start, stop, code] }
+                statement_id: { type: string, description: "For code" }
+                assertion: { $ref: "#/components/schemas/PasskeyAssertion" }
+      responses:
+        "200": { description: "For stop: unlock is null, with the act's decision_id and evidence_pack_id" }
+        "201": { description: "unlock{state, opens_at, ends_at} or recovery_code, with the act's decision_id and evidence_pack_id" }
+        "400": { description: "invalid_json or act_not_known" }
+        "403": { description: "sign_in_again, passkey_unlock_refused, or the one thing that was wrong with the signature" }
+        "404": { description: no_unlock }
+        "409": { description: "unlock_already_started, nothing_to_unlock or ask_a_colleague" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
 
   /passkeys/{id}/remove:
