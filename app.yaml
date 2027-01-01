@@ -1213,7 +1213,7 @@ paths:
         "400": { description: "invalid_json or act_not_known" }
         "403": { description: "sign_in_again, passkey_unlock_refused, or the one thing that was wrong with the signature" }
         "404": { description: no_unlock }
-        "409": { description: "unlock_already_started, nothing_to_unlock or ask_a_colleague" }
+        "409": { description: "unlock_already_started or nothing_to_unlock" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
 
   /passkeys/{id}/remove:
