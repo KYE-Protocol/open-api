@@ -1438,6 +1438,35 @@ paths:
         "201": { description: Registered agent in lifecycle_state pilot }
         "400": { description: invalid_json or missing_label }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
+  /agents/{id}/address:
+    put:
+      operationId: app-put-agent-address
+      x-kye-action-class: kye:action-class:agent-address
+      x-kye-decision-facts: [address]
+      summary: Say where an agent answers
+      description: >
+        Keeps the https address of an agent that runs on its owner's own server, so an
+        allowed caller can start it with POST /v1/agents/{agent_id}/runs on the public API.
+        The server must first show the agent's KYE ID at /.well-known/kye-agent.txt, so
+        nobody can name an address that is not theirs. null takes the address away.
+      tags: [Agents]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [address]
+              properties:
+                address: { type: [string, "null"], maxLength: 500 }
+      responses:
+        "200": { description: The agent with its address }
+        "400": { description: invalid_json or address_not_public_https }
+        "404": { description: not_found }
+        "409": { description: "address_not_proven, with the page to put up and the text it must hold" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
 
   # ── AI Call Ledger ───────────────────────────────────────────────────────────
   /ai-calls:
