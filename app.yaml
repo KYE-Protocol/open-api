@@ -627,30 +627,27 @@ paths:
   /entities:
     get:
       operationId: app-get-entities
-      summary: List the tenant's entity inventory with KPI roll-up
+      summary: List everyone and everything in the workspace
       description: >
-        Every actor bound to the tenant — principals, agents, model endpoints,
-        tools, datasets, connectors, partners — each identified by a stable
-        kye URN. Read-only; entities are registered through the Operating
-        Model authoring flow, not created here. KPI counts agents, people and
-        tools by entity class.
+        The one register of the workspace: people, organisations, agents, services,
+        machines, physical things, digital things and locations, each with its kind,
+        its handle and the decision that admitted it. Also returns the eight kinds,
+        with what an entity of each kind can ever hold of authority.
       tags: [Entities]
       responses:
-        "200": { description: "Entity list with id, entity_class, display_name, trust_domain, status, last_seen, plus kpi" }
+        "200": { description: "Entities with id, kind, entity_class, handle, display_name, trust_domain, status, decision_id and last_seen, plus kinds and kpi" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
     post:
       operationId: app-register-entity
-      summary: Admit an entity into the governed graph
+      summary: Add a person, an agent, a machine or a thing to the workspace
       description: >
-        The admission half of the one governed register. Validates the request
-        against kye.entity_registration.v1, checks whether the registrant may
-        register into this trust domain, then runs the decision engine for the
-        action entity.register. entity.register is a consequential action, so a
-        request carrying no recorded approval is HELD (202) and nothing is
-        written; the row and the decision that admitted it are created together
-        or not at all. trust_domain_id is taken from the verified session and
-        any value supplied in the body is ignored — a caller-asserted scope is
-        not a scope.
+        With kind, type, display_name and handle the caller adds to their own
+        workspace: KYE issues the id, the registrant is the signed-in caller, and the
+        decision and the row are written together or not at all. It gives the entity
+        no right; what it may do is granted and decided separately. With a basis, an
+        entity is admitted under kye.entity_registration.v1 by a registrant who names
+        the authority for it; that is held (202) until a second person approves. The
+        workspace is always taken from the verified session.
       tags: [Entities]
       requestBody:
         required: true
@@ -658,12 +655,17 @@ paths:
           application/json:
             schema:
               type: object
-              required: [entity_id, entity_type, registered_by_entity_id, basis]
+              required: [kind, handle]
               properties:
-                entity_id: { type: string, description: "Canonical entity URN" }
-                entity_type: { type: string }
-                display_name: { type: [string, "null"] }
-                registered_by_entity_id: { type: string, description: "The registering entity's URN" }
+                kind:
+                  type: string
+                  enum: [human, organisation, agent, service, machine, physical-asset, digital-asset, location]
+                type: { type: string, pattern: "^[a-z][a-z0-9_-]*$", description: "What it is within its kind: sensor, building, dataset. A workspace names its own types" }
+                handle: { type: string, pattern: "^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$", description: "What others in the workspace call it by. Unique in the workspace and never given again" }
+                display_name: { type: [string, "null"], maxLength: 200 }
+                entity_id: { type: string, description: "With a basis only: the entity's KYE ID" }
+                entity_type: { type: string, description: "With a basis only: its type" }
+                registered_by_entity_id: { type: string, description: "With a basis only: the registering entity" }
                 basis:
                   type: string
                   enum: [self_registration, delegated_registration, bulk_import, agent_nomination_admitted, bootstrap_genesis]
@@ -671,12 +673,12 @@ paths:
                 nomination_ref: { type: [string, "null"], description: "Required for agent_nomination_admitted" }
                 consequential_action_classes: { type: array, items: { type: string } }
                 labels: { type: array, items: { type: string } }
-                approval_recorded: { type: boolean, description: "Whether an approval for this admission is on record" }
       responses:
-        "201": { description: "Admitted — entity_id plus the decision that admitted it" }
-        "202": { description: "Held for approval — reason_code and decision reference; nothing written" }
-        "400": { description: "Contract violation — the offending field is named" }
-        "403": { description: "Refused — registrant may not register into this trust domain" }
+        "201": { description: "Added: entity_id, kind, type, handle, display_name, and the decision and evidence pack that admitted it" }
+        "202": { description: "Held for approval: reason_code and decision reference; nothing written" }
+        "400": { description: "The request breaks the contract: the error names what" }
+        "403": { description: "Refused: the registrant may not register into this trust domain" }
+        "409": { description: "The handle is another entity's in this workspace" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
 
   /hierarchy:
@@ -1421,7 +1423,8 @@ paths:
       summary: Register a new agent
       description: >
         Mints a kye:agent URN. New agents start in the pilot lifecycle state
-        with zero activity — no fabricated counts.
+        with zero activity — no fabricated counts. The agent is an entity of the
+        workspace, written to its one register in the same commit.
       tags: [Agents]
       requestBody:
         required: true
@@ -1432,11 +1435,13 @@ paths:
               required: [label]
               properties:
                 label: { type: string, maxLength: 120 }
-                kind: { type: string, enum: [agent, service, human, model], default: agent }
+                kind: { type: string, enum: [agent], default: agent, description: "Anything else is added at /entities" }
+                handle: { type: string, pattern: "^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$", description: "What others call the agent by; made from the label when left out" }
                 capability_id: { type: string, maxLength: 120 }
       responses:
         "201": { description: Registered agent in lifecycle_state pilot }
-        "400": { description: invalid_json or missing_label }
+        "400": { description: "invalid_json, missing_label, handle_malformed or not_an_agent" }
+        "409": { description: "The handle is another entity's in this workspace" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
   /agents/{id}/address:
     put:
